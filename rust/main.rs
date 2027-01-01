@@ -45,6 +45,8 @@ async fn asset(uri: Uri) -> Response {
             include_bytes!("../public/pcm.js").to_vec(),
             "no-store",
         ),
+        "/bangla.js" => ("text/javascript",include_bytes!("../public/bangla.js").to_vec(),"no-store"),
+        "/bangla.json" => ("application/json",include_bytes!("../public/bangla.json").to_vec(),"no-store"),
         "/speech.js" => (
             "text/javascript",
             include_bytes!("../public/speech.js").to_vec(),
@@ -57,7 +59,7 @@ async fn asset(uri: Uri) -> Response {
         ),
         path => {
             let file = path.strip_prefix("/models/").unwrap_or_default();
-            if !models::FILES.iter().any(|(f, _)| *f == file) {
+            if !models::FILES.iter().any(|(f, _)| *f == file) && !models::bangla().contains_key(file) {
                 return StatusCode::NOT_FOUND.into_response();
             }
             let Ok(data) = tokio::fs::read(models::dir().join(file)).await else {
@@ -66,6 +68,8 @@ async fn asset(uri: Uri) -> Response {
             (
                 if file.ends_with("wasm") {
                     "application/wasm"
+                } else if file.ends_with(".js") || file.ends_with(".mjs") {
+                    "text/javascript"
                 } else {
                     "application/octet-stream"
                 },
@@ -162,8 +166,9 @@ async fn visit(mut ws: WebSocket, app: Arc<App>) {
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     match env::args().nth(1).as_deref() {
-        Some("models") => return models::install(),
-        Some(_) => return Err("Usage: medscript [models]".into()),
+        Some("models") => return models::install(false),
+        Some("bangla") => return models::install(true),
+        Some(_) => return Err("Usage: medscript [models|bangla]".into()),
         None => {}
     }
     let ice: Value = serde_json::from_str(&env::var("ICE_SERVERS").unwrap_or("[]".into()))?;
@@ -197,6 +202,9 @@ async fn allowed_assets_only() {
         ("/", 200),
         ("/?new=1", 200),
         ("/speech.js", 200),
+        ("/bangla.js", 200),
+        ("/bangla.json", 200),
+        ("/models/secret.js", 404),
         ("/models/secret.gz", 404),
         ("/.env", 404),
         ("/server.js", 404),

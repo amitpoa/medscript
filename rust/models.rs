@@ -30,20 +30,27 @@ pub fn dir() -> PathBuf {
             })
         })
 }
-pub fn install() -> Result<(), Box<dyn std::error::Error>> {
+pub fn bangla() -> std::collections::BTreeMap<String,(String,String)> {
+    serde_json::from_str(include_str!("../public/bangla.json")).expect("embedded Bangla manifest")
+}
+pub fn install(use_bangla: bool) -> Result<(), Box<dyn std::error::Error>> {
     let dir = dir();
     fs::create_dir_all(&dir)?;
-    for &(file, expected) in FILES {
+    let pack = if use_bangla {
+        println!("Evan v2.1 — CC BY-NC 4.0, non-commercial use only");
+        bangla()
+    } else {
+        FILES.iter().map(|&(file,hash)| {
+            let folder = if file.ends_with("wasm") { "web" } else { "models" };
+            (file.to_owned(), (format!("https://dkaraush.github.io/tinyasr/{folder}/{file}"), hash.to_owned()))
+        }).collect()
+    };
+    for (file, (url,expected)) in &pack {
         let dest = dir.join(file);
-        let valid = |bytes: &[u8]| format!("{:x}", Sha256::digest(bytes)) == expected;
+        let valid = |bytes: &[u8]| format!("{:x}", Sha256::digest(bytes)) == *expected;
         if fs::read(&dest).is_ok_and(|bytes| valid(&bytes)) {
             continue;
         }
-        let folder = if file.ends_with("wasm") {
-            "web"
-        } else {
-            "models"
-        };
         println!("Downloading {file}");
         let output = Command::new("curl")
             .args([
@@ -56,9 +63,7 @@ pub fn install() -> Result<(), Box<dyn std::error::Error>> {
                 "--retry",
                 "2",
             ])
-            .arg(format!(
-                "https://dkaraush.github.io/tinyasr/{folder}/{file}"
-            ))
+            .arg(url)
             .output()?;
         if !output.status.success() || !valid(&output.stdout) {
             return Err(format!(
@@ -70,6 +75,6 @@ pub fn install() -> Result<(), Box<dyn std::error::Error>> {
         fs::write(&temp, output.stdout)?;
         fs::rename(temp, dest)?;
     }
-    println!("Verified {} TinyASR assets", FILES.len());
+    println!("Verified {} speech assets", pack.len());
     Ok(())
 }
