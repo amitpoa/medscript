@@ -1,6 +1,7 @@
 const $ = (id) => document.getElementById(id),
   show = (id, yes = true) => ($(id).hidden = !yes),
   text = (id, t) => ($(id).textContent = t);
+let sample = false;
 const invite = location.hash.slice(1),
   host = !invite,
   tracks = {},
@@ -24,6 +25,7 @@ const send = (type, data = {}) => {
 };
 const name = () => $("name").value.trim();
 if (!host) {
+  show("sample", false);
   text("role", "Patient");
   text("heading", "Join your visit");
   text("intro", "Enter a name your clinician will recognize.");
@@ -359,7 +361,16 @@ function wire(dc) {
 }
 function receipt(value) {
   show("receipt");
-  text("report", value);
+  const article = $("report");
+  article.replaceChildren();
+  const headings = new Set([...Object.values(sections), "Additional clinician notes", "Conversation · automatic transcript"]);
+  for (const [index, line] of value.split("\n").entries()) {
+    if (!line) continue;
+    const el = document.createElement(!index ? "h3" : headings.has(line) ? "h4" : "div");
+    el.textContent = line;
+    if (line === "Not recorded") el.className = "absent";
+    article.append(el);
+  }
   show("print");
 }
 // Automatic notes retain the words spoken. Review is required before sharing.
@@ -376,12 +387,13 @@ let intake = "",
 const turns = [],
   locked = new Set();
 const sections = {
-  concern: "Patient-reported concerns",
-  history: "History, medicines and allergies",
-  assessment: "Clinician observations and assessment",
-  plan: "Next steps discussed",
-  follow: "Follow-up",
-  discussion: "Other clinician statements",
+  concern: "S · Subjective — presenting concerns",
+  history: "S · History, medications and allergies",
+  objective: "O · Objective — clinician-reported findings",
+  assessment: "A · Assessment stated by clinician",
+  plan: "P · Plan and instructions",
+  follow: "P · Follow-up",
+  discussion: "Additional discussion for review",
 };
 for (const [id, label] of Object.entries(sections)) {
   const l = document.createElement("label"),
@@ -393,68 +405,76 @@ for (const [id, label] of Object.entries(sections)) {
   reset.textContent = "Restore from conversation";
   reset.hidden = true;
   field.oninput = () => {
+    revision++;
     locked.add(id);
     reset.hidden = false;
   };
   reset.onclick = () => {
+    revision++;
     locked.delete(id);
     reset.hidden = true;
     draft();
   };
   $("fields").append(l, field, reset);
 }
+// Local nearest-neighbour classifier. Use only the original sentence as evidence.
+// Fit character n-grams to bilingual examples. Abstain on weak similarity.
+const examples = {
+  history: ["previous surgery", "family history", "currently taking medication", "drug allergies", "allergic to penicillin", "আগে অপারেশন হয়েছে", "নিয়মিত ওষুধ খাই", "অ্যালার্জি আছে", "ডায়াবেটিস আছে"],
+  objective: ["blood pressure measured", "pulse rate is", "oxygen saturation", "temperature is", "examination reveals", "on examination", "রক্তচাপ মাপা হয়েছে", "তাপমাত্রা", "পরীক্ষায় দেখা যাচ্ছে"],
+  assessment: ["my impression is", "I suspect", "most likely", "consistent with", "working diagnosis", "আমার ধারণা", "মনে হচ্ছে", "সম্ভবত"],
+  plan: ["I recommend", "please schedule", "we will arrange", "continue taking", "I will refer", "please bring", "বিশ্রাম নেবেন", "পরীক্ষা করাবেন", "রিপোর্ট পাঠান"],
+  follow: ["follow up", "next appointment", "come back", "return in", "review in", "আবার দেখা", "ফলো আপ", "দিন পর আসবেন"],
+};
+function features(t) {
+  const v = new Set();
+  for (const token of t.normalize("NFC").toLowerCase().split(/[^\p{L}\p{M}]+/u)) {
+    if (token.length < 3) continue;
+    const w = "^" + token + "$";
+    for (let i=0; i<=w.length-3; i++) v.add(w.slice(i,i+3));
+  }
+  return v;
+}
+const training = Object.entries(examples).flatMap(([id, rows]) =>
+  rows.map(row => [id, features(row)]));
+function predict(role, line) {
+  const v = features(line);
+  let score = 0.54, label;
+  for (const [id, x] of training) {
+    if ((role === "Patient") !== (id === "history")) continue;
+    let matches = 0;
+    for (const k of x) if (v.has(k)) matches++;
+    const similarity = matches / Math.sqrt(v.size * x.size);
+    if (matches >= 5 && similarity > score) {
+      label = id;
+      score = similarity;
+    }
+  }
+  return label;
+}
 function classify(role, line) {
   const t = line.normalize("NFC").trim();
-  if (
-    !t ||
-    /^(hello|hi|okay|thanks|thank you|হ্যালো|ধন্যবাদ|আচ্ছা)[.!। ]*$/iu.test(t)
-  )
-    return;
+  if (!t || /^(hello|hi|okay|thanks|thank you|হ্যালো|ধন্যবাদ|আচ্ছা)[.!। ]*$/iu.test(t)) return;
   if (role === "Patient") {
-    if (
-      /allerg|history|medication|previous|taking|diabet|অ্যালার্জি|এলার্জি|ইতিহাস|ডায়াবেট|ডায়াবেট|আগে থেকে|ওষুধ|ঔষধ/iu.test(
-        t,
-      )
-    )
-      return "history";
-    return "concern";
+    if (/[?？]/u.test(t)) return "concern";
+    return predict(role,t) || (/allerg|history|medication|previous|taking|diabet|অ্যালার্জি|এলার্জি|ইতিহাস|ডায়াবেট|আগে থেকে|ওষুধ|ঔষধ/iu.test(t) ? "history" : "concern");
   }
-  if (
-    /[?？]/u.test(t) ||
-    /^(do you|did you|are you|have you|can you|what|when|how|where|is there|any |which|আপনার কি |আপনি কি |কতদিন|কবে |কী )/iu.test(
-      t,
-    )
-  )
-    return;
-  if (
-    /follow[ -]?up|see (you|me)|come back|return in|review in|next visit|next appointment|ফলো[ -]?আপ|আবার (আস|দেখা|দেখা কর)|পরে আস|পর দেখা|পরে দেখা|পর আস|পরের ভিজিট/iu.test(
-      t,
-    )
-  )
-    return "follow";
-  if (
-    /\b(please|schedule|bring|arrange|refer|recommend|send|avoid|continue|stop|start|take|plan|order|check|need to|should|will review)\b|করুন|করবেন|করতে হবে|করাবেন|নেবেন|নিন|খাবেন|দেখাবেন|পাঠান|দেবেন|নিয়ে আস|নিয়ে আস|লাগবে/iu.test(
-      t,
-    )
-  )
-    return "plan";
-  if (
-    /assessment|exam shows|on examination|diagnos|suspect|suggests|likely|মনে হচ্ছে|পরীক্ষায়|পরীক্ষায়|সম্ভবত/iu.test(
-      t,
-    )
-  )
-    return "assessment";
-  return "discussion";
+  if (/[?？]/u.test(t) || /^(do you|did you|are you|have you|can you|what|when|how|where|is there|any |which|আপনার কি |আপনি কি |কতদিন|কবে |কী )/iu.test(t)) return;
+  if (/follow[ -]?up|see (you|me)|come back|return in|review in|next visit|next appointment|ফলো[ -]?আপ|আবার (আস|দেখা)|পরে আস|পর দেখা|পরে দেখা|পর আস|পরের ভিজিট/iu.test(t)) return "follow";
+  if (/\b(please|schedule|bring|arrange|refer|recommend|send|avoid|continue|stop|start|take|plan|order|check|need to|should|will review)\b|করুন|করবেন|করতে হবে|করাবেন|নেবেন|নিন|খাবেন|দেখাবেন|পাঠান|দেবেন|নিয়ে আস|লাগবে/iu.test(t)) return "plan";
+  if (/assessment|impression|diagnos|suspect|suggests|likely|মনে হচ্ছে|সম্ভবত/iu.test(t)) return "assessment";
+  if (/exam shows|on examination|পরীক্ষায়|(?:bp|spo2|pulse|temperature|রক্তচাপ|তাপমাত্রা).*?[0-9০-৯]/iu.test(t)) return "objective";
+  return predict(role,t) || "discussion";
 }
 function draft() {
   if (!host) return;
   const values = Object.fromEntries(
     Object.keys(sections).map((id) => [id, new Set()]),
   );
-  if (intake) values.concern.add(intake);
+  if (intake) values.concern.add("Intake — " + intake);
   let question = "";
   for (const turn of turns) {
-    for (const sentence of turn.value.split(/(?<=[.!?।])\s+/u)) {
+    for (const sentence of turn.value.split(/(?<=[.!?।])\s+|(?<=।)(?=\S)/u)) {
       const id = classify(turn.role, sentence);
       if (turn.role === "Clinician") {
         question = !id && /[?？]/u.test(sentence) ? sentence : "";
@@ -467,7 +487,9 @@ function draft() {
         values[id].add(
           brief
             ? "Clinician: " + question + " / Patient: " + sentence
-            : sentence,
+            : (id === "concern" ? "Patient reports — " :
+               id === "history" ? "Patient history — " :
+               id === "discussion" ? "Clinician — " : "") + sentence,
         );
         if (turn.role === "Patient") question = "";
       }
@@ -484,8 +506,9 @@ function draft() {
 }
 function report() {
   const lines = [
-    "MedEcho • Test visit",
-    new Date().toLocaleString(),
+    "MedScript  /  Teleconsultation · SOAP note",
+    "Fictional visit only · Extractive draft reviewed in clinician view",
+    new Date().toISOString(),
     "Clinician — " + name(),
     "Patient — " + other,
   ];
@@ -493,11 +516,11 @@ function report() {
     lines.push("", title, $(id).value.trim() || "Not recorded");
   if ($("extra").value.trim())
     lines.push("", "Additional clinician notes", $("extra").value);
-  if (permitted && $("attach").checked)
+  if ((sample || permitted) && $("attach").checked)
     lines.push(
       "",
       "Conversation · automatic transcript",
-      ...turns.map((t) => t.time + " · " + t.role + " — " + t.value),
+      ...turns.map((t) => t.time + " · " + t.role + (t.typed ? " (typed)" : "") + " — " + t.value),
     );
   return lines.join("\n");
 }
@@ -554,6 +577,12 @@ $("approve").onclick = () => {
       "delivery",
       "Conversation changed. Review the updated draft again.",
     );
+  if (sample) {
+    receipt(summary);
+    text("delivery", "Sample approved locally. Nothing was sent.");
+    $("receipt").scrollIntoView();
+    return;
+  }
   if (channel?.readyState !== "open")
     return text("delivery", "Disconnected. Summary was not sent.");
   try {
@@ -637,7 +666,8 @@ function caption(role, value, final, lang) {
   text("partial", Object.values(partial).filter(Boolean).join(" / "));
   if (!final) return;
   const time = new Date().toLocaleTimeString();
-  turns.push({ role, value, time });
+  if (role === localRole) show("missed",false);
+  turns.push({ role, value, time, typed: lang === "typed" });
   revision++;
   const div = document.createElement("div"),
     label = document.createElement("b");
@@ -645,7 +675,7 @@ function caption(role, value, final, lang) {
     role +
     " · " +
     time +
-    (lang === "bn" ? " · বাংলা" : lang === "en" ? " · English" : "");
+    (lang === "bn" ? " · বাংলা" : lang === "en" ? " · English" : lang === "typed" ? " · Typed" : "");
   div.className = role.toLowerCase();
   div.append(label, document.createTextNode(value));
   $("log").append(div);
@@ -768,6 +798,11 @@ async function startSpeech() {
     w.onmessage = ({ data }) => {
       if (worker !== w || !permitted) return;
       if (data.error) return failed();
+      if (data.missed) {
+        text("missed", "Sound detected without a transcript. Repeat slowly, select a fixed language or type the missed phrase.");
+        show("missed");
+        return;
+      }
       if (data.flushed) {
         flushWait?.();
         return;
@@ -808,6 +843,9 @@ function withdraw() {
   turns.length = 0;
   locked.clear();
   text("log", "");
+  $("statement").value = "";
+  text("detail","");
+  $("extra").value = "";
   text("subtitle", "");
   text("partial", "");
   $("attach").checked = false;
@@ -821,4 +859,40 @@ function withdraw() {
 $("withdraw").onclick = () => {
   send("withdraw");
   withdraw();
+};
+
+for (const id of ["extra","attach"]) $(id).addEventListener("input", () => revision++);
+$("sample").onclick = () => {
+  if (!host || socket) return;
+  sample = true;
+  Object.values(tracks).forEach(track => track?.stop());
+  $("name").value = "Dr. Noor (sample)";
+  other = "Rafi (sample)";
+  for (const id of ["setup","typed","mic","cam","cc","meter","withdraw","language","theirState","local"]) show(id,false);
+  for (const id of ["visit","speech","again","attachRow"]) show(id);
+  text("title","Bilingual sample visit");
+  text("stage","FICTIONAL EXAMPLE");
+  text("hint","Review the draft, approve it locally and choose Print / Save PDF.");
+  text("badge","Scripted example");
+  text("asr","Sample transcript · No microphone or speech recognition used.");
+  text("approve","Approve sample");
+  text("party",other);
+  for (const [role,value] of [
+    ["Clinician","কী সমস্যা হচ্ছে?"],
+    ["Patient","দুই দিন ধরে dry cough হচ্ছে। No fever."],
+    ["Patient","কোনো drug allergy নেই।"],
+    ["Clinician","Temperature is 37.0 °C on the displayed thermometer."],
+    ["Clinician","My impression is a possible viral illness."],
+    ["Clinician","Please keep a symptom diary."],
+    ["Clinician","তিন দিন পর follow-up করুন।"]
+  ]) caption(role,value,true,"auto");
+};
+
+$("typed").onsubmit = event => {
+  event.preventDefault();
+  const value = $("statement").value.trim();
+  if (!permitted || closed || !value || channel?.readyState !== "open") return;
+  send("caption", { value, final:true, lang:"typed" });
+  caption(localRole,value,true,"typed");
+  $("statement").value = "";
 };

@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>MedEcho • Conversation notes</title>
+    <title>MedScript • Conversation notes</title>
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
@@ -20,12 +20,13 @@
               stroke-linejoin="round"
               stroke-linecap="round"
             /></svg
-          >MedEcho</b
+          >MedScript</b
         ><span id="role">Clinician</span>
       </div>
       <button class="plain" id="help">How it works</button>
     </header>
     <main>
+      <div class="notice">Demo only · Use fictional details · Verify all speech and notes</div>
       <div class="top">
         <div>
           <small id="stage">DEVICE CHECK</small>
@@ -87,13 +88,13 @@
           </div>
           <button id="play" hidden>Play remote audio</button>
           <p id="hint" role="status">
-            Test your devices here. You can join with audio only.
+            Turn on your mic before joining. For captions, both people must opt in.
           </p>
           <div id="speech" class="box" hidden>
             <div class="row">
               <b>Conversation</b
               ><select aria-label="Speech language" id="language">
-                <option value="auto">Auto · বাংলা / English</option>
+                <option value="auto">Mixed · বাংলা / English</option>
                 <option value="en">English</option>
                 <option value="bn">বাংলা</option></select
               ><button id="cc" class="soft">Start captions</button>
@@ -115,6 +116,12 @@
             <p id="theirState">Waiting for the other microphone…</p>
             <div id="log" aria-live="polite"></div>
             <p id="partial"></p>
+            <p id="missed" role="alert" hidden></p>
+            <form id="typed">
+              <label for="statement">Add a missed phrase or correction</label>
+              <input id="statement" maxlength="900" autocomplete="off" placeholder="বাংলা or English" required />
+              <button class="soft">Add to conversation</button>
+            </form>
             <button class="plain" id="withdraw">
               Withdraw consent for both
             </button>
@@ -153,8 +160,9 @@
               mic.</label
             >
             <button class="primary" id="start">Create room →</button>
+            <button class="soft" id="sample">Try a bilingual sample visit</button>
             <p class="fine">
-              For testing only. Use fictional details. No emergency care.
+              Demo only. Use fictional names and details. No emergency care.
             </p>
           </div>
           <div id="waiting" hidden>
@@ -180,10 +188,10 @@
           </div>
           <div id="visit" hidden>
             <small id="party"></small>
-            <h2>Visit summary</h2>
+            <h2>SOAP visit note</h2>
             <div id="editor">
               <p id="draftStatus">
-                Speak to draft the note. Only a reviewed copy is sent.
+                Speech fills a draft using local sentence classification. Only a reviewed copy is sent.
               </p>
               <p class="fine">
                 Check who spoke, medicines, numbers and negatives. Questions
@@ -200,10 +208,10 @@
               <button id="review" class="primary">Review summary →</button>
             </div>
             <div id="receipt" hidden>
-              <p id="report">
+              <article id="report">
                 Your clinician’s approved summary will appear here. The live
                 conversation is below the video.
-              </p>
+              </article>
               <button class="soft" id="print" hidden>Print / Save PDF</button>
             </div>
             <p id="delivery" role="status"></p>
@@ -212,7 +220,7 @@
         </aside>
       </div>
       <footer>
-        MedEcho &nbsp; / &nbsp; Test environment
+        MedScript &nbsp; / &nbsp; Test environment
         <span>Visit data clears when you reload. Save your summary first.</span>
       </footer>
     </main>

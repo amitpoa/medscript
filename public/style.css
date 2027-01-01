@@ -478,3 +478,15 @@ body.inCall #hint {
     overflow-wrap: anywhere;
   }
 }
+.notice {background:#fef2d9;color:#774612;padding:10px 16px;border-radius:10px;font-size:14px;margin:10px 0}
+#sample {width:100%;margin-top:10px}
+#report {overflow-wrap:anywhere;white-space:normal;line-height:1.55;font-size:15px}
+#report h3 {border-bottom:2px solid #006d60;padding-bottom:12px}
+#report h4 {color:#006456;margin:16px 0 4px;break-after:avoid}
+#report div {white-space:pre-wrap}
+.absent {color:#66716f;font-style:italic}
+@page {size:A4;margin:18mm}
+@media print {.notice {display:none} #report {font-size:11pt;color:#142c31} #report h3 {font-size:17pt} #report div {orphans:3;widows:3}}
+#typed {margin:14px 0}
+#typed button {margin-top:8px}
+#missed {color:#943800;font-weight:600}
