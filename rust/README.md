@@ -12,7 +12,7 @@ cargo run --locked --release -- models
 cargo run --locked --release
 ```
 
-Open [the room](http://127.0.0.1:3000) and copy the patient link to a second tab. No Node.js or API key is required. Skip the models command for a call without captions. The installer verifies four pinned files and only downloads missing or mismatched assets. On a digest mismatch it refuses the download.
+Open [the room](http://127.0.0.1:3000) and copy the patient link to a second tab. Choose **Two tabs on one computer** and consent to transcription in both tabs for a shared microphone test. See the [walkthrough](../README.md#try-a-visit-in-two-tabs). No Node.js or API key is required. Skip the models command for a call without captions. The installer verifies five pinned files and only downloads missing or mismatched assets. On a digest mismatch it refuses the download.
 
 ## Deployment
 
