@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>MedEcho • Consultation room</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="row">
+        <b class="logo"
+          ><svg viewBox="0 0 40 40">
+            <rect width="40" height="40" rx="13" fill="#006d60" />
+            <path
+              d="M7 20h6l4-10 6 20 4-10h6"
+              stroke="white"
+              fill="none"
+              stroke-width="3"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+            /></svg
+          >MedEcho</b
+        ><span id="role">Clinician</span>
+      </div>
+      <button class="plain" id="help">How it works</button>
+    </header>
+    <main>
+      <div class="top">
+        <div>
+          <small id="stage">DEVICE CHECK</small>
+          <h1 id="title">Your consultation room</h1>
+        </div>
+        <span id="status" role="status">Before your visit</span>
+      </div>
+      <div class="grid">
+        <section>
+          <div id="scene">
+            <svg
+              class="art"
+              viewBox="0 0 760 500"
+              preserveAspectRatio="xMidYMid slice"
+              aria-hidden="true"
+            >
+              <defs>
+                <linearGradient id="sky" x2="0" y2="1">
+                  <stop stop-color="#113d42" />
+                  <stop offset="1" stop-color="#72b7a2" />
+                </linearGradient>
+              </defs>
+              <rect width="760" height="500" fill="url(#sky)" />
+              <circle cx="590" cy="174" r="75" fill="#fee8ae" opacity=".87" />
+              <circle
+                cx="590"
+                cy="174"
+                r="92"
+                stroke="#fff"
+                opacity=".16"
+                fill="none"
+              />
+              <path
+                d="M0 140Q145 160 245 240T495 230T760 145V500H0"
+                fill="#43847a"
+              />
+              <path
+                d="M0 260Q90 186 240 276T515 280T760 217V500H0"
+                fill="#286662"
+              />
+              <path
+                d="M0 259Q120 263 280 355Q362 400 500 313T760 269V500H0"
+                fill="#164c4b"
+              />
+              <path d="M0 324Q100 300 301 392T760 302V500H0" fill="#0c3639" />
+            </svg>
+            <div id="identity">
+              <b id="avatar">ME</b><strong id="who">Camera is off</strong>
+            </div>
+            <video id="remote" autoplay playsinline hidden></video
+            ><video id="local" autoplay muted playsinline hidden></video>
+            <div class="badge" id="badge">Your preview</div>
+            <div id="subtitle" hidden></div>
+            <div class="controls">
+              <button id="mic">Mic off</button
+              ><button id="cam">Camera off</button
+              ><button id="end" hidden>Leave</button>
+            </div>
+          </div>
+          <button id="play" hidden>Play remote audio</button>
+          <p id="hint" role="status">
+            Test your devices here. You can join with audio only.
+          </p>
+          <div id="speech" class="box" hidden>
+            <div class="row">
+              <b>Live captions</b
+              ><select aria-label="Speech language" id="language">
+                <option value="en">English</option>
+                <option value="bn">বাংলা</option></select
+              ><button id="cc" class="soft">Start captions</button>
+            </div>
+            <p id="asr">
+              Both participants must agree. Speech is processed in each browser.
+            </p>
+            <button class="plain" id="withdraw">
+              Withdraw consent for both
+            </button>
+            <div id="log" aria-live="polite"></div>
+          </div>
+        </section>
+        <aside class="box">
+          <div id="setup">
+            <h2 id="heading">Start a visit</h2>
+            <p id="intro">
+              Create a room and send a private link to one patient.
+            </p>
+            <label for="name">Your display name</label
+            ><input
+              maxlength="60"
+              id="name"
+              autocomplete="off"
+              placeholder="e.g. Dr. Nadia"
+            />
+            <div id="intake" hidden>
+              <label for="reason">What brings you here today?</label
+              ><textarea
+                maxlength="1500"
+                id="reason"
+                placeholder="Symptoms, when they started, and any questions"
+              ></textarea>
+              <p>Shared with the clinician after admission.</p>
+            </div>
+            <label class="check"
+              ><input type="checkbox" id="allow" />I agree to live transcription
+              on both devices during this visit (optional).</label
+            >
+            <button class="primary" id="start">Create room →</button>
+            <p class="fine">
+              For testing only. Use fictional details. No emergency care.
+            </p>
+          </div>
+          <div id="waiting" hidden>
+            <h2 id="waitTitle">Invite your patient</h2>
+            <div id="invite">
+              <p>
+                Share this single-visit link privately. Verify who joins before
+                admitting them.
+              </p>
+              <input
+                aria-label="Patient invite link"
+                id="link"
+                readonly
+              /><button class="primary" id="copy">Copy invite link</button>
+              <p id="network"></p>
+            </div>
+            <hr />
+            <strong id="pending">Waiting for patient…</strong>
+            <div id="decision" hidden>
+              <button class="primary" id="admit">Admit patient</button
+              ><button class="plain" id="reject">Decline</button>
+            </div>
+          </div>
+          <div id="visit" hidden>
+            <small id="party"></small>
+            <h2>Visit summary</h2>
+            <div id="editor">
+              <p>
+                Review the patient’s words and write the next steps. Only
+                approved text is sent.
+              </p>
+              <label for="concern">Patient-reported concerns</label
+              ><textarea id="concern" maxlength="2000"></textarea>
+              <label for="plan">Agreed next steps</label
+              ><textarea
+                id="plan"
+                maxlength="2000"
+                placeholder="What should the patient do next?"
+              ></textarea>
+              <label for="follow">Follow-up</label
+              ><input
+                id="follow"
+                maxlength="250"
+                placeholder="Date or instructions"
+              />
+              <button id="review" class="primary">Review summary →</button>
+            </div>
+            <div id="receipt" hidden>
+              <p id="report">
+                Your clinician’s approved summary will appear here.
+              </p>
+              <button class="soft" id="print" hidden>Print / Save PDF</button>
+            </div>
+            <p id="delivery" role="status"></p>
+          </div>
+          <button id="again" class="primary" hidden>Clear and exit</button>
+        </aside>
+      </div>
+      <footer>
+        MedEcho &nbsp; / &nbsp; Test environment
+        <span>Visit data clears when you reload. Save your summary first.</span>
+      </footer>
+    </main>
+    <dialog id="dialog">
+      <h2 id="dialogTitle"></h2>
+      <p id="detail"></p>
+      <button id="approve" class="primary" hidden>Approve &amp; send</button
+      ><button class="plain" id="close">Close</button>
+    </dialog>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
