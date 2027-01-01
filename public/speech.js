@@ -17,27 +17,91 @@ async function asset(file) {
     : response;
   return new Uint8Array(await body.arrayBuffer());
 }
+const handles = {},
+  codes = {};
+let mode,
+  lid,
+  err,
+  n,
+  current,
+  pieces = [],
+  quiet = 0,
+  heard = 0,
+  active = false;
 async function init(lang) {
-  const [wasm, model, vad] = await Promise.all([
-    asset("tinyasr.wasm"),
-    asset(lang === "bn" ? "bn.tzf.gz" : "en-ru-uk.tzf.gz"),
-    asset("silero_vad.onnx.gz"),
-  ]);
+  mode = lang;
+  const wasm = await asset("tinyasr.wasm");
   api = (
     await WebAssembly.instantiate(wasm, {
       env: { now: () => performance.now() / 1000 },
     })
   ).instance.exports;
-  const err = put(new Uint8Array(512)),
-    mp = put(model),
-    vp = put(vad);
-  const handle = api.tinyasr_load(mp, model.length, vp, vad.length, err, 512);
-  api.tinyasr_dealloc(mp, model.length);
-  api.tinyasr_dealloc(vp, vad.length);
-  if (!handle) throw Error(decode(err));
+  err = put(new Uint8Array(512));
+  const vad = await asset("silero_vad.onnx.gz"),
+    v = put(vad);
+  for (const code of mode === "auto" ? ["bn", "en"] : [mode]) {
+    const bytes = await asset(code === "bn" ? "bn.tzf.gz" : "en-ru-uk.tzf.gz"),
+      p = put(bytes);
+    handles[code] = api.tinyasr_load(p, bytes.length, v, vad.length, err, 512);
+    api.tinyasr_dealloc(p, bytes.length);
+    if (!handles[code]) throw Error(decode(err));
+    codes[code] = put(new TextEncoder().encode(code + "\0"));
+  }
+  api.tinyasr_dealloc(v, vad.length);
+  if (mode === "auto") {
+    const bytes = await asset("tinylid.bin.gz"),
+      p = put(bytes);
+    lid = api.tinylid_load(p, bytes.length);
+    api.tinyasr_dealloc(p, bytes.length);
+    if (!lid) throw Error("Language model unavailable");
+    n = api.tinylid_num_languages(lid);
+    for (let i = 0; i < n; i++)
+      codes["lid_" + decode(api.tinylid_language(lid, i))] = i;
+    if (codes.lid_bn == null || codes.lid_en == null)
+      throw Error("Unsupported language pack");
+  }
+  postMessage({ ready: true });
+}
+function choose() {
+  if (mode !== "auto") return mode;
+  const size = pieces.reduce((sum, a) => sum + a.length, 0);
+  const p = api.tinylid_alloc(size * 4),
+    out = api.tinylid_alloc(n * 4);
+  const x = new Float32Array(api.memory.buffer, p, size);
+  let k = 0;
+  for (const a of pieces) {
+    x.set(a, k);
+    k += a.length;
+  }
+  const rc = api.tinylid_predict(lid, p, size, 16000, 0, out);
+  const probs = new Float32Array(api.memory.buffer, out, n).slice();
+  api.tinylid_dealloc(p, size * 4);
+  api.tinylid_dealloc(out, n * 4);
+  if (rc !== 0) return current || "bn";
+  return probs[codes.lid_en] > probs[codes.lid_bn] ? "en" : "bn";
+}
+function emit(ptr) {
+  for (const event of JSON.parse(decode(ptr))) {
+    if (!["partial", "commit"].includes(event.type)) continue;
+    const words = event.words || [...(event.open || []), ...(event.tail || [])];
+    const value = words
+      .map((w, i) => (i && !w.join ? " " : "") + w.text)
+      .join("")
+      .trim();
+    if (value)
+      postMessage({ value, final: event.type === "commit", lang: current });
+  }
+}
+function push(a) {
+  const p = put(new Uint8Array(a.buffer, a.byteOffset, a.byteLength));
+  emit(api.tinyasr_session_push(session, p, a.length));
+  api.tinyasr_dealloc(p, a.byteLength);
+}
+function begin() {
+  current = choose();
   session = api.tinyasr_session_new(
-    handle,
-    put(new TextEncoder().encode(lang + "\0")),
+    handles[current],
+    codes[current],
     api.tinyasr_clock(),
     4,
     0,
@@ -45,28 +109,46 @@ async function init(lang) {
     512,
   );
   if (!session) throw Error(decode(err));
-  postMessage({ ready: true });
+  for (const a of pieces) push(a);
+  pieces = [];
+}
+function flush() {
+  if (!session && active) begin();
+  if (session) {
+    emit(api.tinyasr_session_finish(session));
+    api.tinyasr_session_free(session);
+  }
+  session = 0;
+  active = false;
+  pieces = [];
+  quiet = heard = 0;
+}
+// Use short pauses to re-evaluate the language. Keep a little pre-roll for quiet consonants.
+function audio(a) {
+  const rms = Math.sqrt(a.reduce((s, x) => s + x * x, 0) / a.length);
+  if (rms > 0.003) {
+    quiet = 0;
+    active = true;
+    heard += a.length;
+  } else quiet += a.length;
+  if (session) push(a);
+  else pieces.push(a);
+  if (!active) {
+    if (pieces.length > 3) pieces.shift();
+    return;
+  }
+  if (!session && (mode !== "auto" || heard >= 32000)) begin();
+  if (quiet >= 12500 || heard >= 320000) flush();
 }
 onmessage = async ({ data }) => {
   try {
-    if (typeof data === "string") return await init(data);
-    const p = put(new Uint8Array(data.buffer));
-    const events = JSON.parse(
-      decode(api.tinyasr_session_push(session, p, data.length)),
-    );
-    api.tinyasr_dealloc(p, data.byteLength);
-    for (const event of events) {
-      if (!["commit", "partial"].includes(event.type)) continue;
-      const words = event.words || [
-        ...(event.open || []),
-        ...(event.tail || []),
-      ];
-      const value = words
-        .map((w, i) => (i && !w.join ? " " : "") + w.text)
-        .join("")
-        .trim();
-      if (value) postMessage({ value, final: event.type === "commit" });
+    if (data === "flush") {
+      flush();
+      postMessage({ flushed: true });
+      return;
     }
+    if (typeof data === "string") return await init(data);
+    audio(data);
   } catch (e) {
     postMessage({ error: String(e) });
   }

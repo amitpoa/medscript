@@ -50,11 +50,11 @@ function modal(title, body, review = false) {
 $("help").onclick = () =>
   modal(
     "How it works",
-    "1. Enable your microphone or camera when ready. Only enabled devices are shared after admission.\n\n2. The clinician creates a room and shares the invite privately. The patient enters a name and requests admission. Verify identities independently.\n\n3. For captions, both people must opt in. Each person starts their own microphone captions and chooses a language.\n\n4. The clinician reviews and sends next steps. Save the summary before leaving. Rooms expire after 90 minutes.\n\nUse fictional information only. This app cannot verify identities or provide emergency care.",
+    "1. Enable your microphone or camera when ready. Only enabled devices are shared after admission.\n\n2. The clinician creates a room and shares the invite privately. The patient enters a name and requests admission. Verify identities independently.\n\n3. For captions, both people must opt in. Captions start with each live mic. For a shared computer, select the two-tab option in both tabs and take turns.\n\n4. The clinician reviews and sends next steps. Save the summary before leaving. Rooms expire after 90 minutes.\n\nUse fictional information only. This app cannot verify identities or provide emergency care.",
   );
 $("close").onclick = () => $("dialog").close();
 function mediaState() {
-  send("media", { video: !!tracks.video, audio: !!tracks.audio });
+  send("media", { video: !!tracks.video, audio: !!tracks.audio?.enabled });
 }
 for (const [kind, key, label] of [
   ["audio", "mic", "Mic"],
@@ -65,7 +65,7 @@ for (const [kind, key, label] of [
     btn.disabled = true;
     try {
       if (tracks[kind]) {
-        if (kind === "audio") stopSpeech();
+        if (kind === "audio") await pauseSpeech();
         tracks[kind].stop();
         delete tracks[kind];
       } else {
@@ -84,6 +84,8 @@ for (const [kind, key, label] of [
           if (tracks[kind] === track) btn.click();
         };
       }
+      if (kind === "audio" && shared && permitted && tracks.audio)
+        tracks.audio.enabled = myTurn;
       await senders[kind]?.replaceTrack(tracks[kind] || null);
       if (kind === "video") {
         $("local").srcObject = tracks.video
@@ -91,6 +93,7 @@ for (const [kind, key, label] of [
           : null;
         show("local", !!tracks.video);
       }
+      if (kind === "audio" && permitted) syncMic();
       mediaState();
       btn.classList.toggle("on", !!tracks[kind]);
       text(key, label + (tracks[kind] ? " on" : " off"));
@@ -256,6 +259,7 @@ function wire(dc) {
     send("intro", {
       name: name(),
       allow: $("allow").checked,
+      shared: $("shared").checked,
       reason: $("reason").value,
     });
     mediaState();
@@ -279,30 +283,75 @@ function wire(dc) {
       show("visit");
       show("editor", host);
       show("receipt", !host);
-      if (host) $("concern").value = String(m.reason || "").slice(0, 1500);
+      document.body.classList.add("inCall");
+      intake = String(m.reason || "").slice(0, 1500);
+      if (host) draft();
+      shared = m.shared === true && $("shared").checked;
       permitted = m.allow === true && $("allow").checked;
       show("speech", permitted);
-      if (permitted)
-        text(
-          "asr",
-          "Start to share captions of your own mic. Verify wording together. First load takes about 36 MB.",
-        );
-      else
+      show("attachRow", permitted && host);
+      show("turn", shared);
+      if (permitted) {
+        if (shared) {
+          $("remote").muted = true;
+          show("play", false);
+          text(
+            "theirState",
+            "Shared test · Only the active tab captures speech.",
+          );
+          text(
+            "hint",
+            "Use Speak in this tab to switch roles. Remote playback is muted for this test.",
+          );
+        }
+        syncMic();
+      } else
         text(
           "hint",
-          "Captions off. Both participants must opt in before joining. Check your mic before speaking.",
+          "Automatic notes off. Both people must opt in before joining.",
         );
     }
     if (m.type === "withdraw") withdraw();
+    if (m.type === "floor" && shared && permitted) {
+      myTurn = false;
+      syncMic();
+      flushSpeech().then(() => {
+        if (permitted) send("floorReady");
+      });
+    }
+    if (m.type === "floorReady" && shared && permitted) {
+      myTurn = true;
+      paused = false;
+      syncMic();
+    }
+    if (m.type === "transcribing" && permitted)
+      text(
+        "theirState",
+        remoteRole + " · " + (m.on ? "Captions active" : "Captions off"),
+      );
+    if (m.type === "flushRequest" && !host && permitted)
+      flushSpeech().then(() => send("flushed", { id: m.id }));
+    if (m.type === "flushed" && host && m.id === reviewId) ack?.();
     if (m.type === "media") {
       show("remote", m.video === true);
       text("badge", m.audio ? "Remote mic on" : "Remote mic off");
     }
-    if (m.type === "caption" && permitted && typeof m.value === "string")
-      caption(other, m.value, m.final);
-    if (!host && m.type === "summary" && typeof m.value === "string") {
-      receipt(m.value);
-      send("received");
+    if (
+      m.type === "caption" &&
+      permitted &&
+      typeof m.value === "string" &&
+      m.value.trim()
+    )
+      caption(remoteRole, m.value, m.final === true, m.lang);
+    if (!host && m.type === "reportPart" && typeof m.value === "string") {
+      if (m.first) incomingReport = "";
+      if (incomingReport.length + m.value.length > 400000) return;
+      incomingReport += m.value;
+      if (m.last) {
+        receipt(incomingReport);
+        incomingReport = "";
+        send("received");
+      }
     }
     if (host && m.type === "received")
       text("delivery", "Delivered to the patient’s browser.");
@@ -313,33 +362,215 @@ function receipt(value) {
   text("report", value);
   show("print");
 }
-$("review").onclick = () => {
-  if (!$("plan").value.trim())
-    return text("delivery", "Enter the agreed next steps before review.");
-  summary = [
+// Automatic notes retain the words spoken. Review is required before sharing.
+const localRole = host ? "Clinician" : "Patient",
+  remoteRole = host ? "Patient" : "Clinician";
+let intake = "",
+  shared = false,
+  myTurn = host,
+  revision = 0,
+  snapshot = -1,
+  reviewId = 0,
+  ack,
+  incomingReport = "";
+const turns = [],
+  locked = new Set();
+const sections = {
+  concern: "Patient-reported concerns",
+  history: "History, medicines and allergies",
+  assessment: "Clinician observations and assessment",
+  plan: "Next steps discussed",
+  follow: "Follow-up",
+  discussion: "Other clinician statements",
+};
+for (const [id, label] of Object.entries(sections)) {
+  const l = document.createElement("label"),
+    field = document.createElement("textarea"),
+    reset = document.createElement("button");
+  l.htmlFor = field.id = id;
+  l.textContent = label;
+  field.placeholder = "Not captured";
+  reset.textContent = "Restore from conversation";
+  reset.hidden = true;
+  field.oninput = () => {
+    locked.add(id);
+    reset.hidden = false;
+  };
+  reset.onclick = () => {
+    locked.delete(id);
+    reset.hidden = true;
+    draft();
+  };
+  $("fields").append(l, field, reset);
+}
+function classify(role, line) {
+  const t = line.normalize("NFC").trim();
+  if (
+    !t ||
+    /^(hello|hi|okay|thanks|thank you|হ্যালো|ধন্যবাদ|আচ্ছা)[.!। ]*$/iu.test(t)
+  )
+    return;
+  if (role === "Patient") {
+    if (
+      /allerg|history|medication|previous|taking|diabet|অ্যালার্জি|এলার্জি|ইতিহাস|ডায়াবেট|ডায়াবেট|আগে থেকে|ওষুধ|ঔষধ/iu.test(
+        t,
+      )
+    )
+      return "history";
+    return "concern";
+  }
+  if (
+    /[?？]/u.test(t) ||
+    /^(do you|did you|are you|have you|can you|what|when|how|where|is there|any |which|আপনার কি |আপনি কি |কতদিন|কবে |কী )/iu.test(
+      t,
+    )
+  )
+    return;
+  if (
+    /follow[ -]?up|see (you|me)|come back|return in|review in|next visit|next appointment|ফলো[ -]?আপ|আবার (আস|দেখা|দেখা কর)|পরে আস|পর দেখা|পরে দেখা|পর আস|পরের ভিজিট/iu.test(
+      t,
+    )
+  )
+    return "follow";
+  if (
+    /\b(please|schedule|bring|arrange|refer|recommend|send|avoid|continue|stop|start|take|plan|order|check|need to|should|will review)\b|করুন|করবেন|করতে হবে|করাবেন|নেবেন|নিন|খাবেন|দেখাবেন|পাঠান|দেবেন|নিয়ে আস|নিয়ে আস|লাগবে/iu.test(
+      t,
+    )
+  )
+    return "plan";
+  if (
+    /assessment|exam shows|on examination|diagnos|suspect|suggests|likely|মনে হচ্ছে|পরীক্ষায়|পরীক্ষায়|সম্ভবত/iu.test(
+      t,
+    )
+  )
+    return "assessment";
+  return "discussion";
+}
+function draft() {
+  if (!host) return;
+  const values = Object.fromEntries(
+    Object.keys(sections).map((id) => [id, new Set()]),
+  );
+  if (intake) values.concern.add(intake);
+  let question = "";
+  for (const turn of turns) {
+    for (const sentence of turn.value.split(/(?<=[.!?।])\s+/u)) {
+      const id = classify(turn.role, sentence);
+      if (turn.role === "Clinician") {
+        question = !id && /[?？]/u.test(sentence) ? sentence : "";
+      }
+      if (id) {
+        const brief =
+          turn.role === "Patient" &&
+          question &&
+          sentence.split(/\s+/).length <= 5;
+        values[id].add(
+          brief
+            ? "Clinician: " + question + " / Patient: " + sentence
+            : sentence,
+        );
+        if (turn.role === "Patient") question = "";
+      }
+    }
+  }
+  for (const [id, entries] of Object.entries(values))
+    if (!locked.has(id)) $(id).value = [...entries].join("\n");
+  text(
+    "draftStatus",
+    turns.length
+      ? turns.length + " captured turns · Check the draft before sharing."
+      : "No speech captured yet. You can also type a note.",
+  );
+}
+function report() {
+  const lines = [
     "MedEcho • Test visit",
     new Date().toLocaleString(),
     "Clinician — " + name(),
     "Patient — " + other,
-    "",
-    "Patient-reported concerns",
-    $("concern").value || "None recorded",
-    "",
-    "Agreed next steps",
-    $("plan").value,
-    "",
-    "Follow-up",
-    $("follow").value || "None recorded",
-  ].join("\n");
-  modal("Check before sending", summary, true);
+  ];
+  for (const [id, title] of Object.entries(sections))
+    lines.push("", title, $(id).value.trim() || "Not recorded");
+  if ($("extra").value.trim())
+    lines.push("", "Additional clinician notes", $("extra").value);
+  if (permitted && $("attach").checked)
+    lines.push(
+      "",
+      "Conversation · automatic transcript",
+      ...turns.map((t) => t.time + " · " + t.role + " — " + t.value),
+    );
+  return lines.join("\n");
+}
+$("review").onclick = async () => {
+  $("review").disabled = true;
+  try {
+    if (permitted) {
+      text("delivery", "Finishing the last spoken turn…");
+      const id = ++reviewId;
+      const remote = new Promise((resolve, reject) => {
+        const t = setTimeout(
+          () =>
+            reject(Error("Could not confirm the other microphone. Try again.")),
+          18000,
+        );
+        ack = () => {
+          clearTimeout(t);
+          resolve();
+        };
+      });
+      send("flushRequest", { id });
+      await Promise.all([remote, flushSpeech()]);
+    }
+    if (closed) return;
+    if (
+      !Object.keys(sections).some((id) => $(id).value.trim()) &&
+      !$("extra").value.trim() &&
+      !turns.length
+    )
+      return text(
+        "delivery",
+        "No note yet. Check the microphones or enter a note.",
+      );
+    summary = report();
+    if (summary.length > 400000)
+      return text(
+        "delivery",
+        "Report too large. Uncheck the transcript attachment or shorten the note.",
+      );
+    snapshot = revision;
+    text("delivery", "");
+    modal("Review the visit note", summary, true);
+  } catch (e) {
+    text("delivery", e.message);
+  } finally {
+    $("review").disabled = false;
+    ack = null;
+  }
 };
 $("approve").onclick = () => {
   $("dialog").close();
+  if (snapshot !== revision || !summary)
+    return text(
+      "delivery",
+      "Conversation changed. Review the updated draft again.",
+    );
   if (channel?.readyState !== "open")
     return text("delivery", "Disconnected. Summary was not sent.");
-  send("summary", { value: summary });
-  receipt(summary);
-  text("delivery", "Waiting for delivery confirmation…");
+  try {
+    for (let i = 0; i < summary.length; i += 2000)
+      channel.send(
+        JSON.stringify({
+          type: "reportPart",
+          first: i === 0,
+          last: i + 2000 >= summary.length,
+          value: summary.slice(i, i + 2000),
+        }),
+      );
+    receipt(summary);
+    text("delivery", "Waiting for delivery confirmation…");
+  } catch {
+    text("delivery", "Delivery failed. Try sending again.");
+  }
 };
 $("print").onclick = () => window.print();
 $("end").onclick = () => {
@@ -390,47 +621,135 @@ function finish(message) {
     $("visit").querySelector("h2").textContent = "Room closed";
   }
 }
-let worker, ctx, subTimer;
-function caption(speaker, value, final) {
-  text("subtitle", speaker + " · " + value.slice(-130));
+let worker,
+  ctx,
+  subTimer,
+  ready = false,
+  flushWait,
+  paused = false;
+const partial = {};
+function caption(role, value, final, lang) {
+  text("subtitle", role + " · " + value.slice(-130));
   show("subtitle");
   clearTimeout(subTimer);
   subTimer = setTimeout(() => show("subtitle", false), 5500);
-  if (final) {
-    const log = $("log");
-    log.textContent = (log.textContent + speaker + " · " + value + "\n").slice(
-      -30000,
-    );
-    log.scrollTop = log.scrollHeight;
-  }
+  partial[role] = final ? "" : role + " · " + value;
+  text("partial", Object.values(partial).filter(Boolean).join(" / "));
+  if (!final) return;
+  const time = new Date().toLocaleTimeString();
+  turns.push({ role, value, time });
+  revision++;
+  const div = document.createElement("div"),
+    label = document.createElement("b");
+  label.textContent =
+    role +
+    " · " +
+    time +
+    (lang === "bn" ? " · বাংলা" : lang === "en" ? " · English" : "");
+  div.className = role.toLowerCase();
+  div.append(label, document.createTextNode(value));
+  $("log").append(div);
+  $("log").scrollTop = $("log").scrollHeight;
+  draft();
 }
 function stopSpeech(msg = "Your captions are off.") {
   worker?.terminate();
   worker = null;
+  ready = false;
   ctx?.close();
   ctx = null;
+  flushWait?.();
+  $("meter").value = 0;
   text("cc", "Start captions");
   $("language").disabled = false;
   text("asr", msg);
+  send("transcribing", { on: false });
 }
+function flushSpeech() {
+  if (!ready || !worker) return Promise.resolve();
+  if (flushWait) return flushWait.promise;
+  let resolve;
+  const promise = new Promise((r) => (resolve = r));
+  const timer = setTimeout(() => {
+    stopSpeech(
+      "Speech engine stalled. Restart captions and repeat the last turn.",
+    );
+  }, 15000);
+  flushWait = () => {
+    clearTimeout(timer);
+    flushWait = null;
+    resolve();
+  };
+  flushWait.promise = promise;
+  worker.postMessage("flush");
+  return promise;
+}
+async function pauseSpeech() {
+  const old = worker;
+  await flushSpeech();
+  if (worker === old) stopSpeech();
+}
+function syncMic() {
+  const enabled = !shared || myTurn;
+  if (tracks.audio) tracks.audio.enabled = enabled;
+  mediaState();
+  $("take").disabled = myTurn;
+  text("floor", myTurn ? "Your turn" : "Other tab speaking");
+  if (!tracks.audio) {
+    text("asr", "Turn on your mic to transcribe.");
+    return;
+  }
+  if (!enabled) {
+    $("meter").value = 0;
+    send("transcribing", { on: false });
+    flushSpeech();
+    text("asr", "Shared mic paused. Choose Speak in this tab for your turn.");
+    return;
+  }
+  if (!paused && !worker) startSpeech();
+  else if (ready) {
+    send("transcribing", { on: true });
+    text("asr", "Listening · Pause briefly between sentences.");
+  }
+}
+$("take").onclick = () => {
+  if (!shared || !permitted || !tracks.audio)
+    return text("asr", "Turn on your microphone first.");
+  text("floor", "Switching microphone…");
+  send("floor");
+};
 $("cc").onclick = async () => {
-  if (worker) return stopSpeech();
-  if (!permitted || !tracks.audio)
+  if (worker) {
+    paused = true;
+    await pauseSpeech();
+    return;
+  }
+  paused = false;
+  if (shared && !myTurn) return $("take").click();
+  startSpeech();
+};
+async function startSpeech() {
+  if (worker || !permitted || closed || !tracks.audio?.enabled)
     return text("asr", "Turn on your mic to start captions.");
   text("cc", "Stop captions");
-  text("asr", "Loading TinyASR…");
+  text("asr", "Loading speech models…");
   $("language").disabled = true;
   const w = (worker = new Worker("/speech.js"));
   const failed = () => {
     if (worker === w)
       stopSpeech(
-        "Captions unavailable. Check model installation and browser support. The call can continue.",
+        "Cannot load speech. Run the models installer and restart. For Auto, install TinyLID too, or choose বাংলা or English.",
       );
   };
   w.onerror = failed;
   try {
     const audio = (ctx = new AudioContext({ sampleRate: 16000 }));
-    await audio.resume();
+    await Promise.race([
+      audio.resume(),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(Error("blocked")), 4000),
+      ),
+    ]);
     await audio.audioWorklet.addModule("/pcm.js");
     if (worker !== w) return;
     const source = audio.createMediaStreamSource(
@@ -438,38 +757,65 @@ $("cc").onclick = async () => {
       ),
       node = new AudioWorkletNode(audio, "pcm");
     node.port.onmessage = (e) => {
-      if (worker === w) w.postMessage(e.data, [e.data.buffer]);
+      if (worker !== w || !tracks.audio?.enabled || !permitted || flushWait)
+        return;
+      $("meter").value = Math.min(
+        1,
+        Math.sqrt(e.data.reduce((s, x) => s + x * x, 0) / e.data.length) * 13,
+      );
+      w.postMessage(e.data, [e.data.buffer]);
     };
     w.onmessage = ({ data }) => {
-      if (worker !== w) return;
+      if (worker !== w || !permitted) return;
       if (data.error) return failed();
+      if (data.flushed) {
+        flushWait?.();
+        return;
+      }
       if (data.ready) {
+        ready = true;
         source.connect(node);
         node.connect(audio.destination);
         text(
           "asr",
-          "Sharing your mic captions. Check names, numbers and negative statements.",
+          shared && !myTurn
+            ? "Waiting for your turn."
+            : "Listening · Pause briefly between sentences.",
         );
+        send("transcribing", { on: true });
         return;
       }
-      caption("You", data.value, data.final);
+      caption(localRole, data.value, data.final, data.lang);
       send("caption", data);
     };
     w.postMessage($("language").value);
-  } catch {
-    failed();
+  } catch (error) {
+    if (worker === w && error.message === "blocked")
+      stopSpeech(
+        "Browser paused the microphone. Click Start captions to resume.",
+      );
+    else failed();
   }
-};
+}
 function withdraw() {
   permitted = false;
+  revision++;
   stopSpeech();
   show("speech", false);
   show("subtitle", false);
+  $("dialog").close();
+  summary = "";
+  turns.length = 0;
+  locked.clear();
   text("log", "");
   text("subtitle", "");
+  text("partial", "");
+  $("attach").checked = false;
+  show("attachRow", false);
+  draft();
   text(
     "hint",
-    "Transcription consent withdrawn. Captions stopped and cleared.",
+    "Transcription stopped. Draft sections reset. Already shared summaries remain available.",
   );
 }
 $("withdraw").onclick = () => {

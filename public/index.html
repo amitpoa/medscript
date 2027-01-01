@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>MedEcho • Consultation room</title>
+    <title>MedEcho • Conversation notes</title>
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
@@ -91,19 +91,33 @@
           </p>
           <div id="speech" class="box" hidden>
             <div class="row">
-              <b>Live captions</b
+              <b>Conversation</b
               ><select aria-label="Speech language" id="language">
+                <option value="auto">Auto · বাংলা / English</option>
                 <option value="en">English</option>
                 <option value="bn">বাংলা</option></select
               ><button id="cc" class="soft">Start captions</button>
             </div>
-            <p id="asr">
+            <div id="turn" hidden>
+              <button class="soft" id="take">Speak in this tab</button
+              ><span id="floor"></span>
+            </div>
+            <meter
+              id="meter"
+              min="0"
+              max="1"
+              value="0"
+              aria-label="Your microphone level"
+            ></meter>
+            <p id="asr" role="status">
               Both participants must agree. Speech is processed in each browser.
             </p>
+            <p id="theirState">Waiting for the other microphone…</p>
+            <div id="log" aria-live="polite"></div>
+            <p id="partial"></p>
             <button class="plain" id="withdraw">
               Withdraw consent for both
             </button>
-            <div id="log" aria-live="polite"></div>
           </div>
         </section>
         <aside class="box">
@@ -129,8 +143,14 @@
               <p>Shared with the clinician after admission.</p>
             </div>
             <label class="check"
-              ><input type="checkbox" id="allow" />I agree to live transcription
-              on both devices during this visit (optional).</label
+              ><input type="checkbox" id="allow" />I agree to automatic
+              captions, a draft note and optional transcript export for this
+              test visit. Both people must agree.</label
+            >
+            <label class="check"
+              ><input type="checkbox" id="shared" />Two tabs on one computer
+              (test only). Select in both tabs to take turns with one
+              mic.</label
             >
             <button class="primary" id="start">Create room →</button>
             <p class="fine">
@@ -162,29 +182,27 @@
             <small id="party"></small>
             <h2>Visit summary</h2>
             <div id="editor">
-              <p>
-                Review the patient’s words and write the next steps. Only
-                approved text is sent.
+              <p id="draftStatus">
+                Speak to draft the note. Only a reviewed copy is sent.
               </p>
-              <label for="concern">Patient-reported concerns</label
-              ><textarea id="concern" maxlength="2000"></textarea>
-              <label for="plan">Agreed next steps</label
-              ><textarea
-                id="plan"
-                maxlength="2000"
-                placeholder="What should the patient do next?"
-              ></textarea>
-              <label for="follow">Follow-up</label
-              ><input
-                id="follow"
-                maxlength="250"
-                placeholder="Date or instructions"
-              />
+              <p class="fine">
+                Check who spoke, medicines, numbers and negatives. Questions
+                stay in the conversation. Editing a section locks it against
+                automatic changes.
+              </p>
+              <div id="fields"></div>
+              <label for="extra">Additional clinician notes (optional)</label
+              ><textarea id="extra" maxlength="2000"></textarea>
+              <label class="check" id="attachRow" hidden
+                ><input type="checkbox" id="attach" />Attach the full captured
+                conversation to the shared PDF</label
+              >
               <button id="review" class="primary">Review summary →</button>
             </div>
             <div id="receipt" hidden>
               <p id="report">
-                Your clinician’s approved summary will appear here.
+                Your clinician’s approved summary will appear here. The live
+                conversation is below the video.
               </p>
               <button class="soft" id="print" hidden>Print / Save PDF</button>
             </div>
