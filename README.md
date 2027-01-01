@@ -1,4 +1,6 @@
-# MedEcho
+# MedScript
+
+[Open the public demo](https://medscript-visit.amitpaul-ac.chatgpt.site) · Choose **Try a bilingual sample visit** to see a scripted conversation, edit the SOAP draft and print it without installing Rust.
 
 A self-hosted telemedicine prototype for one clinician and one patient. Share a single-visit link, check in by voice or video, and leave with a printable plan. English and Bengali captions run in the speaker's browser with TinyASR.
 
@@ -41,9 +43,15 @@ Open [the clinician room](http://127.0.0.1:3000). No API key or account is neede
 
 ## What the product does with speech
 
-Auto mode uses TinyLID to select Bengali or English per segment, then runs TinyASR. It does not translate or guarantee recognition of every language switch within a sentence. If it guesses incorrectly, stop captions, choose a fixed language and restart. Each device must have its mic on. Check the level meter. If the model is unavailable, run the installer again and restart the server. Rust embeds the browser files, so rebuild after updates.
+Mixed mode uses TinyLID to recheck Bengali or English about every two seconds during speech. The selected TinyASR decoder receives that window. A language change can split a word. It does not translate or guarantee recognition of every language switch within a sentence. If it guesses incorrectly, stop captions, choose a fixed language and restart. Each device must have its mic on. Check the level meter. If the model is unavailable, run the installer again and restart the server. Rust embeds the browser files, so rebuild after updates.
 
-A local rule-based draft groups recognized sentences by speaker and topic. It preserves source wording, including uncertainty and negation, subject to recognition errors. Some questions, filler words and repeated phrases are excluded from the note. A short reply may include the preceding question. The optional transcript is the captured text, not an audio recording. Sections may be incomplete or misclassified. Verify every detail before sharing. Do not use this build for actual patient care.
+A local nearest-neighbor classifier fitted to a small set of bilingual phrases works with speaker and keyword rules. It selects source sentences for Subjective, Objective, Assessment and Plan (SOAP). It does not generate new diagnoses or translate speech. It preserves source wording, including uncertainty and negation, subject to recognition errors. Some questions, filler words and repeated phrases are excluded from the note. A short reply may include the preceding question. The optional transcript is the captured text, not an audio recording. Sections may be incomplete or misclassified. Verify every detail before sharing. Do not use this build for actual patient care.
+
+Use **Add to conversation** for missed phrases or corrections. The original speech remains in the log. Correct the editable note before sharing. In synthetic audio checks, Bangla speech was missed and “fever” was misrecognized as “femur.” These tests establish no clinical accuracy. Review names, measurements, medications, dosage, attribution and negation against what was actually said.
+
+## Hosted demo
+
+The public demo uses a separate HTTP worker with short-lived signaling mailboxes. Browser-encrypted setup messages and room access tokens expire after 90 minutes. Closing a room attempts immediate deletion. Expired rooms are purged on the next room creation. It uses Google STUN without TURN. Network restrictions can prevent connections. The repository servers below use WebSockets and keep signaling state in memory. Test with fictional data only.
 
 ## Run on two devices
 
