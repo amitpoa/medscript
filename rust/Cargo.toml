@@ -1,0 +1,15 @@
+[package]
+name = "medscript"
+version = "0.2.0"
+edition = "2021"
+
+[[bin]]
+name = "medscript"
+path = "main.rs"
+
+[dependencies]
+axum = { version = "=0.8.6", features = ["ws"] }
+tokio = { version = "1", features = ["macros","rt-multi-thread","net","time","sync","fs"] }
+serde_json = "1"
+rand = "0.9"
+sha2 = "0.10"
