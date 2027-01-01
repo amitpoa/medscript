@@ -13,14 +13,18 @@ const files = {
     "feaf674f85b66ff80243397f3c10f103d5eef92ffae277490601ea45af2eb0e7",
 };
 await mkdir("public/models", { recursive: true });
-for (const [file, hash] of Object.entries(files)) {
+const bangla = process.argv[2] === "bangla";
+if (bangla) console.log("Evan v2.1 — CC BY-NC 4.0, non-commercial use only");
+const pack = bangla ? JSON.parse(await readFile("public/bangla.json","utf8")) : files;
+for (const [file, entry] of Object.entries(pack)) {
+  const hash = bangla ? entry[1] : entry;
   const path = "public/models/" + file;
   const valid = (data) =>
     createHash("sha256").update(data).digest("hex") === hash;
   if (valid(await readFile(path).catch(() => ""))) continue;
   console.log("Fetching", file);
   const res = await fetch(
-    "https://dkaraush.github.io/tinyasr/" +
+    bangla ? entry[0] : "https://dkaraush.github.io/tinyasr/" +
       (file.endsWith("wasm") ? "web/" : "models/") +
       file,
   );

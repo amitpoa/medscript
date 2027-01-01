@@ -8,6 +8,31 @@ A self-hosted telemedicine prototype for one clinician and one patient. Share a 
 
 **Use fictional visits only.** Anyone can create a clinician room. Roles and names are self-declared. This build has no verified identities, patient record system or emergency service. It has not been validated for clinical use.
 
+## Optional Bangla captions for non-commercial tests
+
+On the [public demo](https://medscript-visit.amitpaul-ac.chatgpt.site) open **Test Bangla speech recognition** and click **Transcribe sample**. It runs Evan's decoder on an eight-second public clip with no mic or account. The bilingual sample visit is a separate scripted walkthrough.
+
+For a call, both participants opt into captions and enable their microphones. Each person can check **বাংলা · Use TinyASR and retry missed speech with Evan v2.1** before joining. On one computer, also select the two-tab option on both sides and switch with **Speak in this tab**. Wait for **Listening** before speaking. Pause for about a second between sentences. To switch engines, stop captions, change the selector and start captions again.
+
+| Mode | Behavior |
+| --- | --- |
+| Mixed · বাংলা / English | Existing language detection with TinyASR, unchanged |
+| বাংলা · TinyASR | Original Bangla model |
+| বাংলা · TinyASR + Evan retry | Keeps original captions. Retries a voiced segment locally only if TinyASR returns no final text. About 110 MB on first use |
+| বাংলা · Evan v2.1 | Dedicated Bangla model, about 71 MB including runtime. Text appears after pauses or a cut at about 13 seconds |
+
+For self-hosting, first install the regular models as described below. From the repository root, install the optional pack with either `cargo run --manifest-path rust/Cargo.toml --locked --release -- bangla` or `node models.js bangla`. Both verify the seven assets against SHA-256 hashes. Rebuild the Rust binary after updating the client. The optional pack is excluded from default downloads. Keep the model files under the server's model directory.
+
+The optional worker buffers short microphone segments in memory. It discards each after inference. A busy CPU can delay text. Retry cannot detect an incorrect transcript, repair a partially recognized sentence or guarantee accurate English words and medical terms. Correct any errors before sharing. Use fictional data only.
+
+### Bangla comparison
+
+On five [public sample clips](https://evan-cse.github.io/bangla-speech-to-text/) from Google FLEURS (CC BY 4.0), fixed Bangla TinyASR made 19 word edits (16.1%) and Evan v2.1 made 28 (23.7%) across 118 reference words. Each clip was fed as 16 kHz mono PCM in 2048-sample blocks with a final flush. Scores use NFC, punctuation replaced with spaces, format characters removed, whitespace tokenization and summed word edit distance. This small general-speech check does not measure medical accuracy or show a gain from retry mode. The separate retry tests simulate a missed turn and verify ordering and duplicate prevention.
+
+### Credits and use restrictions
+
+The optional [Bangla worker](public/bangla.js) adapts preprocessing and CTC decoding from [Md Hasibur Rahman (Evan)](https://github.com/Evan-CSE/bangla-speech-to-text/blob/main/docs/stt-worker.js). The [v2.1 model](https://huggingface.co/Noobbbbb/whisper-small-bn-ctc-lite), filters and adapted worker are **non-commercial only**, [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). Changes include local loading, speech segmentation, serialized decoding and integration with MedScript captions. [ONNX Runtime Web](https://github.com/microsoft/onnxruntime/blob/main/LICENSE) is MIT licensed. Retain attribution and applicable notices. Obtain separate permissions before commercial use of the restricted components.
+
 ## Run locally with Rust
 
 The [Rust server](rust/README.md) uses Axum and Tokio. It serves the same browser app without requiring Node.js. Install Rust 1.90 or later and curl, then run from the repository root

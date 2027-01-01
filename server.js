@@ -2,8 +2,11 @@ import http from "node:http";
 import { createReadStream, existsSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { WebSocketServer } from "ws";
+import { readFileSync } from "node:fs";
+const bangla = JSON.parse(readFileSync("public/bangla.json","utf8"));
 const rooms = new Map();
 const mime = {
+  json:"application/json", mjs:"text/javascript", onnx:"application/octet-stream", bin:"application/octet-stream",
   html: "text/html; charset=utf-8",
   js: "text/javascript",
   css: "text/css",
@@ -13,6 +16,7 @@ const mime = {
 const server = http.createServer((req, res) => {
   const file = req.url.split("?")[0] === "/" ? "index.html" : req.url.slice(1);
   if (
+    file !== "bangla.json" && !(file.startsWith("models/") && Object.hasOwn(bangla,file.slice(7))) &&
     !/^([a-z]+\.(html|js|css)|models\/[\w.\-]+\.(wasm|gz))$/.test(file) ||
     !existsSync("public/" + file)
   ) {
