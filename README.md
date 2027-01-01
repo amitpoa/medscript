@@ -6,7 +6,19 @@ A self-hosted telemedicine prototype for one clinician and one patient. Share a 
 
 **Use fictional visits only.** Anyone can create a clinician room. Roles and names are self-declared. This build has no verified identities, patient record system or emergency service. It has not been validated for clinical use.
 
-## Run locally
+## Run locally with Rust
+
+The [Rust server](rust/README.md) uses Axum and Tokio. It serves the same browser app without requiring Node.js. Install Rust 1.90 or later and curl, then run from the repository root
+
+```sh
+cd rust
+cargo run --locked --release -- models
+cargo run --locked --release
+```
+
+Open [the clinician room](http://127.0.0.1:3000). Skip the models command if you do not need captions. See the [two-tab walkthrough](#try-a-visit-in-two-tabs) below. Choose one server at a time on port 3000.
+
+## Run locally with Node.js
 
 Use Node.js 22 or newer with npm, and a recent Chromium browser. From this directory run
 
@@ -34,7 +46,7 @@ It displays temporary and committed captions. The clinician writes the plan. The
 
 ## Run on two devices
 
-Localhost links only work on the same computer. For remote tests run one Node instance behind an HTTPS reverse proxy with WebSocket upgrades on /signal and timeouts above 90 minutes. Set ORIGIN to the exact external origin without a trailing slash. Serve the model .gz files as raw bytes without Content-Encoding. Static hosting alone cannot run signaling.
+Localhost links only work on the same computer. For remote tests run one server instance behind an HTTPS reverse proxy with WebSocket upgrades on /signal and timeouts above 90 minutes. Set ORIGIN to the exact external origin without a trailing slash. Serve the model .gz files as raw bytes without Content-Encoding. Static hosting alone cannot run signaling.
 
 ```sh
 export ORIGIN=https://visits.example.org
@@ -53,14 +65,14 @@ docker run --rm -p 127.0.0.1:3000:3000 medecho
 
 ## Data flow and limitations
 
-- Node and ws serve the client, manage one guest per room and relay WebRTC setup. Room membership lives in memory for up to 90 minutes from room creation. The server sees connection metadata, guest name, invitation ID and negotiation messages. Treat the invitation like a secret.
+- The Rust or Node.js server serves the client, manages one guest per room and relays WebRTC setup. Room membership lives in memory for up to 90 minutes from room creation. The server sees connection metadata, guest name, invitation ID and negotiation messages. Treat the invitation like a secret.
 - Audio, video, intake, captions and approved summaries travel over WebRTC media or data channels. A TURN relay can carry traffic. Local TinyASR workers load their files from this app. It has no recording upload, database, analytics or model API. A recipient can independently save material. Browser history, downloads, print headers and external server logs need separate handling.
 - Before real care, address authentication, role verification, access controls, consent records, audit and retention policies, abuse protection, privacy and security review, accessibility, clinical validation and recovery from interruptions. Do not submit real patient data in issues.
 - If a room stays at Connecting, check WebSocket proxy settings and ICE relay connectivity. If a device is unavailable, check permissions and HTTPS. If the other person is silent, check the remote mic badge and the play button.
 
 ## Development
 
-Run `npm test` for the WebSocket room lifecycle test. Run the two-tab walkthrough for media and caption checks. Repeat with one participant opting out and confirm that neither can start captions. Verify that an unapproved draft never reaches the patient.
+Run `cargo test --locked --manifest-path rust/Cargo.toml` for Rust checks. Run `npm test` for the WebSocket room lifecycle test. Run the two-tab walkthrough for media and caption checks. Repeat with one participant opting out and confirm that neither can start captions. Verify that an unapproved draft never reaches the patient.
 
 | File | Responsibility |
 | --- | --- |
