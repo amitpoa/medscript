@@ -1,5 +1,24 @@
 // Streaming C ABI from dkaraush/tinyasr. A worker owns one session until mic stop.
 let api, session, committed = false;
+// Optional Bangla recovery. Only retry a turn if TinyASR committed no words.
+// Audio stays in this worker and its child. No PCM is sent on the peer channel.
+let recovery, buffered = [], bufferedSamples = 0;
+function askRecovery(frames) {
+  return new Promise((resolve,reject)=>{
+    recovery.onerror = () => reject(Error("Cannot start Bangla recovery"));
+    recovery.onmessage = ({data})=>{
+      if (data.error) reject(Error(data.error));
+      else if (data.ready || data.flushed) resolve();
+      else if (data.missed) postMessage({missed:true});
+      else if (data.final && data.value) postMessage({value:data.value,final:true,lang:"bn",recovered:true});
+    };
+    if (!frames) recovery.postMessage("ctc");
+    else {
+      for (const frame of frames) recovery.postMessage(frame,[frame.buffer]);
+      recovery.postMessage("flush");
+    }
+  });
+}
 const decode = (p) => {
   const bytes = new Uint8Array(api.memory.buffer);
   return new TextDecoder().decode(bytes.subarray(p, bytes.indexOf(0, p)));
@@ -46,7 +65,11 @@ let mode,
   heard = 0,
   active = false;
 async function init(lang) {
-  mode = lang;
+  mode = lang === "recover" ? "bn" : lang;
+  if (lang === "recover") {
+    recovery = new Worker("/bangla.js");
+    await askRecovery();
+  }
   const wasm = await asset("tinyasr.wasm");
   api = (
     await WebAssembly.instantiate(wasm, {
@@ -137,12 +160,19 @@ function flush() {
     emit(api.tinyasr_session_finish(session));
     api.tinyasr_session_free(session);
   }
-  if (active && heard >= 8192 && !committed) postMessage({missed:true});
+  let retry;
+  if (active && heard >= 8192 && !committed) {
+    if (recovery) retry = askRecovery(buffered);
+    else postMessage({missed:true});
+  }
+  buffered = [];
+  bufferedSamples = 0;
   committed = false;
   session = 0;
   active = false;
   pieces = [];
   quiet = heard = 0;
+  return retry;
 }
 // Buffer each new language window once. A switch commits the prior decoder
 // before replaying the buffered PCM to the other model, without duplicating it.
@@ -167,6 +197,11 @@ function audio(a) {
     active = true;
     heard += a.length;
   } else quiet += a.length;
+  if (recovery) {
+    buffered.push(a);
+    bufferedSamples += a.length;
+    if (!active && buffered.length > 3) bufferedSamples -= buffered.shift().length;
+  }
   if (session && mode !== "auto") push(a);
   else {
     pieces.push(a);
@@ -177,18 +212,25 @@ function audio(a) {
     return;
   }
   if (!session && (mode !== "auto" || heard >= 32000)) begin();
-  if (quiet >= (mode === "auto" ? 8000 : 12500) || heard >= 320000) flush();
+  if (quiet >= (mode === "auto" ? 8000 : 12500) || heard >= 320000 || bufferedSamples >= 208000) return flush();
 }
-onmessage = async ({ data }) => {
+let work = Promise.resolve();
+async function receive(data) {
   try {
     if (data === "flush") {
-      flush();
+      await flush();
       postMessage({ flushed: true });
       return;
     }
     if (typeof data === "string") return await init(data);
-    audio(data);
+    await audio(data);
   } catch (e) {
     postMessage({ error: String(e) });
   }
+};
+
+// Preserve turn order even if the second decoder is still working.
+onmessage = ({data}) => {
+  work = work.then(()=>receive(data));
+  return work;
 };

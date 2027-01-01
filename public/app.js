@@ -121,6 +121,7 @@ $("start").onclick = () => {
     $("name").focus();
     return text("hint", "Enter your display name first.");
   }
+  if ($("evan").checked) $("language").value = "recover";
   $("start").disabled = true;
   socket = new WebSocket(
     (location.protocol === "https:" ? "wss://" : "ws://") +
@@ -762,12 +763,15 @@ async function startSpeech() {
   if (worker || !permitted || closed || !tracks.audio?.enabled)
     return text("asr", "Turn on your mic to start captions.");
   text("cc", "Stop captions");
-  text("asr", "Loading speech models…");
+  const retry = $("language").value === "recover";
+  const ctc = $("language").value === "ctc";
+  text("asr", retry ? "Loading both Bangla models (~110 MB). Wait for Listening." : ctc ? "Loading Bangla v2.1 (~71 MB). Wait for Listening before speaking." : "Loading speech models…");
   $("language").disabled = true;
-  const w = (worker = new Worker("/speech.js"));
+  const w = (worker = new Worker(ctc ? "/bangla.js" : "/speech.js"));
   const failed = () => {
     if (worker === w)
       stopSpeech(
+        ctc || retry ? "Bangla v2.1 unavailable. Choose বাংলা · TinyASR and press Start captions. Self-hosters must install the optional bangla pack." :
         "Cannot load speech. Run the models installer and restart. For Auto, install TinyLID too, or choose বাংলা or English.",
       );
   };
@@ -815,7 +819,7 @@ async function startSpeech() {
           "asr",
           shared && !myTurn
             ? "Waiting for your turn."
-            : "Listening · Pause briefly between sentences.",
+            : retry ? "Listening · বাংলা with automatic retry · Pause between sentences." : ctc ? "Listening · বাংলা v2.1 · Pause for a second to see your words." : "Listening · Pause briefly between sentences.",
         );
         send("transcribing", { on: true });
         return;

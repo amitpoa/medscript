@@ -96,7 +96,9 @@
               ><select aria-label="Speech language" id="language">
                 <option value="auto">Mixed · বাংলা / English</option>
                 <option value="en">English</option>
-                <option value="bn">বাংলা</option></select
+                <option value="bn">বাংলা · TinyASR</option>
+                <option value="recover">বাংলা · TinyASR + Evan retry</option>
+                <option value="ctc">বাংলা · Evan v2.1</option></select
               ><button id="cc" class="soft">Start captions</button>
             </div>
             <div id="turn" hidden>
@@ -159,6 +161,7 @@
               (test only). Select in both tabs to take turns with one
               mic.</label
             >
+            <label class="check"><input type="checkbox" id="evan" />বাংলা · Use TinyASR and retry missed speech with Evan v2.1 (Bangla only, non-commercial demo, ~110 MB). Pause between sentences.</label>
             <button class="primary" id="start">Create room →</button>
             <button class="soft" id="sample">Try a bilingual sample visit</button>
             <p class="fine">
@@ -219,6 +222,10 @@
           <button id="again" class="primary" hidden>Clear and exit</button>
         </aside>
       </div>
+      <p class="fine notice">Optional Bangla recognition adapted from
+        <a href="https://github.com/Evan-CSE/bangla-speech-to-text" target="_blank" rel="noreferrer">Md Hasibur Rahman (Evan)</a> ·
+        <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noreferrer">CC BY-NC 4.0</a>.
+        Model output may miss medical terms or English words.</p>
       <footer>
         MedScript &nbsp; / &nbsp; Test environment
         <span>Visit data clears when you reload. Save your summary first.</span>

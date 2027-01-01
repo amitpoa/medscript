@@ -1,0 +1,30 @@
+{
+  "ort.wasm.min.js": [
+    "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.wasm.min.js",
+    "b8a78c408c40da65fdc8ba0846f7b2948e92a4c6d6b23cc8e4165e428ad95443"
+  ],
+  "ort-wasm-simd-threaded.mjs": [
+    "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.mjs",
+    "30ed0b5cd1182ede931fea448afb567d4dc705ec957af09f108a2be5f770dac3"
+  ],
+  "ort-wasm-simd-threaded.wasm": [
+    "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.wasm",
+    "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d"
+  ],
+  "model_int8.onnx": [
+    "https://huggingface.co/Noobbbbb/whisper-small-bn-ctc-lite/resolve/v2.1/onnx/model_int8.onnx",
+    "fc8dc9c7c01dce76a2517fce29d63f6eb6a1588f99c6cb25d6cf1ddd111812da"
+  ],
+  "marks.json": [
+    "https://huggingface.co/Noobbbbb/whisper-small-bn-ctc-lite/resolve/v2.1/onnx/marks.json",
+    "19c9901eee02f61a3b8acc298c6507f4f5a3546a9c01b4e5f7408cf5c3481046"
+  ],
+  "vocab.json": [
+    "https://huggingface.co/Noobbbbb/whisper-small-bn-ctc-lite/resolve/v2.1/onnx/vocab.json",
+    "d70802fa0667e36e44503e646e38e1da72ecb36eeac72da6f6d0427e67b02067"
+  ],
+  "mel_filters.bin": [
+    "https://evan-cse.github.io/bangla-speech-to-text/mel_filters.bin",
+    "69cc90c55dee453f36546168ab156f7a7ea87681c423f029ad5eb7d8776f21f9"
+  ]
+}
