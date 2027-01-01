@@ -28,21 +28,22 @@ npm run models
 npm start
 ```
 
-Open [the clinician room](http://127.0.0.1:3000). No API key or account is needed. The model installer downloads about 69 MiB and checks each file against its pinned SHA-256 digest. If downloads fail, skip that command and use the call and summary features. An unexpected digest requires review of the upstream version before changing the pins.
+Open [the clinician room](http://127.0.0.1:3000). No API key or account is needed. The model installer downloads about 73 MiB and checks each file against its pinned SHA-256 digest. If downloads fail, skip that command and use the call and summary features. An unexpected digest requires review of the upstream version before changing the pins.
 
 ### Try a visit in two tabs
 
-1. Enter a fictional clinician name. Test the mic and camera. Both are off by default. Opt into transcription if desired.
-2. Select **Create room**, copy the invitation and open it in a second tab on the same machine. Use headphones and turn on only one mic at a time for this test.
-3. As the patient, enter a display name and a short concern. Opt in for captions and request admission. The waiting room sends the name first. Once admitted, enabled devices and the intake are shared.
-4. In the first tab, check the person independently before admitting them. Each participant can turn the camera off to reduce bandwidth or turn the mic off to mute.
-5. If both opted in, each speaker selects English or বাংলা and presses **Start captions** with their own mic on. Check which language is selected before speaking. Stop and restart to change it. Each side sees both speakers' shared text. Either participant can withdraw consent to stop captions and clear the displayed transcript on both connected clients.
-6. Edit the patient-reported concern, enter next steps and any follow-up, then review the exact text before approving. Wait for delivery confirmation. The patient can choose **Print / Save PDF**. Save before reloading or clearing the page.
-7. Leave to end the visit for both people. A dropped signaling connection also ends the room. Start a fresh room to reconnect.
+1. Use a recent desktop Chrome browser. Enter a fictional clinician name, turn on the mic and opt into automatic transcription. For a shared Mac, also check **Two tabs on one computer**. Create the room and open the invite in another tab.
+2. In the patient tab, turn on the mic, select the same options and request admission. No intake text is required. Verify the guest independently, then admit the patient.
+3. Wait for **Listening**. In shared test mode, the clinician speaks first. Click **Speak in this tab** in the patient tab to give the mic to the patient. Click the same button in the clinician tab to switch back. Remote playback is muted for this test. On separate devices leave test mode off and use headphones.
+4. Try “How long have you had a cough?” as clinician, “আমার তিন দিন ধরে কাশি হচ্ছে।” as patient, then “Please bring the report. Follow up on Tuesday.” as clinician. Pause after each sentence. Check the live transcript and the draft after each turn.
+5. Both people see the conversation. The clinician can correct any section, restore it from the speech log, or add details. Only the clinician sees the draft. Select **Attach the full captured conversation** if desired. Pause speech, review the text, approve and send. The patient can print or save the PDF. Save before clearing the room.
+6. Withdrawal stops transcription, clears the in-memory conversation and resets draft sections including edits. It cannot revoke previously delivered summaries or PDFs. Leaving ends the visit for both participants.
 
-### What the product does with speech
+## What the product does with speech
 
-It displays temporary and committed captions. The clinician writes the plan. The app does not infer diagnoses, extract prescriptions or turn captions into orders. Check all important words, numbers and negatives verbally. Mixed-language speech, noise and interruptions may cause errors. Stopping a microphone may drop unfinished words. Test Bengali with native speakers before relying on it.
+Auto mode uses TinyLID to select Bengali or English per segment, then runs TinyASR. It does not translate or guarantee recognition of every language switch within a sentence. If it guesses incorrectly, stop captions, choose a fixed language and restart. Each device must have its mic on. Check the level meter. If the model is unavailable, run the installer again and restart the server. Rust embeds the browser files, so rebuild after updates.
+
+A local rule-based draft groups recognized sentences by speaker and topic. It preserves source wording, including uncertainty and negation, subject to recognition errors. Some questions, filler words and repeated phrases are excluded from the note. A short reply may include the preceding question. The optional transcript is the captured text, not an audio recording. Sections may be incomplete or misclassified. Verify every detail before sharing. Do not use this build for actual patient care.
 
 ## Run on two devices
 

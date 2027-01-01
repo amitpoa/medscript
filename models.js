@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 const files = {
+  "tinylid.bin.gz":
+    "3c5a84e8ef21c8245f07a9fe1f3ea2c0bf1366b2a2db7ecc26668d491ecf8e79",
   "bn.tzf.gz":
     "acf676cdf33b97072f83224a5af7af105f1a4d86d7e448b6a4afc5d387cba791",
   "en-ru-uk.tzf.gz":
